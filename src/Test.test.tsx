@@ -166,4 +166,111 @@ describe('Atom', () => {
 
     expect(filteredNumAtom.get()).toEqual(14);
   });
+
+  test('setDeferred: first call of a burst is instant', () => {
+    const testAtom = atom('');
+    const values: string[] = [];
+    testAtom.subscribe(value => values.push(value));
+
+    testAtom.setDeferred('first', 30);
+
+    expect(testAtom.get()).toBe('first');
+    expect(values).toStrictEqual(['first']);
+  });
+
+  test('setDeferred: burst applies only first and last values', async () => {
+    const testAtom = atom('');
+    const values: string[] = [];
+    testAtom.subscribe(value => values.push(value));
+
+    testAtom.setDeferred('first', 30);
+    testAtom.setDeferred('second', 30);
+    testAtom.setDeferred('third', 30);
+
+    expect(testAtom.get()).toBe('first');
+    expect(values).toStrictEqual(['first']);
+
+    await wait(80);
+
+    expect(testAtom.get()).toBe('third');
+    expect(values).toStrictEqual(['first', 'third']);
+  });
+
+  test('setDeferred: single call notifies only once', async () => {
+    const testAtom = atom('');
+    const values: string[] = [];
+    testAtom.subscribe(value => values.push(value));
+
+    testAtom.setDeferred('only', 30);
+
+    await wait(80);
+
+    expect(values).toStrictEqual(['only']);
+  });
+
+  test('setDeferred: next burst starts instant after silence', async () => {
+    const testAtom = atom('');
+    const values: string[] = [];
+    testAtom.subscribe(value => values.push(value));
+
+    testAtom.setDeferred('a', 30);
+    await wait(80);
+    testAtom.setDeferred('b', 30);
+
+    expect(testAtom.get()).toBe('b');
+    expect(values).toStrictEqual(['a', 'b']);
+  });
+
+  test('setDeferred: isInitInvoke false defers even the first call', async () => {
+    const testAtom = atom('');
+    const values: string[] = [];
+    testAtom.subscribe(value => values.push(value));
+
+    testAtom.setDeferred('later', 30, undefined, false);
+
+    expect(testAtom.get()).toBe('');
+    expect(values).toStrictEqual([]);
+
+    await wait(80);
+
+    expect(testAtom.get()).toBe('later');
+    expect(values).toStrictEqual(['later']);
+  });
+
+  test('do action setDeferred: instant first call', () => {
+    const testAtom = atom('', {
+      do: (_set, _get, _self, setDeferred) => ({
+        setDeferredAction: (value: string, ms?: number, isInitInvoke?: boolean) =>
+          setDeferred(value, ms, undefined, isInitInvoke),
+      }),
+    });
+    const values: string[] = [];
+    testAtom.subscribe(value => values.push(value));
+
+    testAtom.do.setDeferredAction('first', 30);
+
+    expect(testAtom.get()).toBe('first');
+    expect(values).toStrictEqual(['first']);
+  });
+
+  test('do action setDeferred: isInitInvoke false defers first call', async () => {
+    const testAtom = atom('', {
+      do: (_set, _get, _self, setDeferred) => ({
+        setDeferredAction: (value: string, ms?: number, isInitInvoke?: boolean) =>
+          setDeferred(value, ms, undefined, isInitInvoke),
+      }),
+    });
+    const values: string[] = [];
+    testAtom.subscribe(value => values.push(value));
+
+    testAtom.do.setDeferredAction('later', 30, false);
+
+    expect(testAtom.get()).toBe('');
+    expect(values).toStrictEqual([]);
+
+    await wait(80);
+
+    expect(testAtom.get()).toBe('later');
+    expect(values).toStrictEqual(['later']);
+  });
 });

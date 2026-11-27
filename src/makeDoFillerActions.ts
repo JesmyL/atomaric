@@ -19,7 +19,8 @@ export const makeDoFillerActions = <Value, Actions extends Record<string, AnyFun
           (value, isPreventSave) => atom.set(value, isPreventSave),
           () => atom.get(),
           atom,
-          (value, debounceMs, isPreventSave) => atom.setDeferred(value, debounceMs, isPreventSave),
+          (value, debounceMs, isPreventSave, isInitInvoke) =>
+            atom.setDeferred(value, debounceMs, isPreventSave, isInitInvoke),
         )
       : null;
 
