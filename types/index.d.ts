@@ -23,21 +23,78 @@ type Sunscriber<Value> = (value: Value) => void;
 
 export type AtomStorageKey = `${string}${string}:${string}${string}`;
 
-export type AtomOptions<Value, Actions extends Record<string, AnyFunc> = Record<string, AnyFunc>> = {
-  /** **default: true** */
-  warnOnDuplicateStorageKey?: boolean;
-  /** will update value if localStorage value is changed
+/** storage change event delivered to AtomaricStorage listen listeners */
+export type AtomaricStorageEvent = {
+  /** new stored value, null when the key was removed */
+  newValue: string | null;
+};
+
+/** implement this contract to keep atom values in your own storage instead of localStorage */
+export type AtomaricStorage = {
+  /** save value by key, must overwrite an already existing value */
+  set: (key: string, value: string) => void;
+  /** read value by key, must return undefined when the key is absent */
+  get: (key: string) => string | undefined;
+  /** remove key, must do nothing when the key is absent */
+  rem: (key: string) => void;
+  /** check is the key present in storage */
+  has: (key: string) => boolean;
+  /** list every key currently present in storage */
+  keys: () => string[];
+  /** are all atom values of this storage unchangable from outside:
+   * atoms restore their current value on external changes instead of applying them,
+   * and atomaric calls protect for every used key
+   */
+  unchangable?: boolean;
+  /**
+   * subscribe on key changes made from outside of this storage instance
+   * (other tabs/windows or scripts bypassing the storage methods);
+   * listener must NOT be invoked for changes made via this storage own set/rem;
+   * returns unsubscribe function
+   */
+  listen: (key: string, listener: (event: AtomaricStorageEvent) => void) => () => void;
+  /**
+   * forbid external modifications of the key (used when the storage `unchangable` is true):
+   * same-tab set/rem attempts that bypass the storage methods must be silently ignored;
+   * omit this member when your storage cannot block direct writes — unchangable atoms will still revert
+   * external changes via listen, but bypassing writes will not be blocked
+   */
+  protect?: (key: string) => void;
+};
+
+export type AtomaricLocalStorageOptions = {
+  /** listen localStorage changes between tabs/windows and protect unchangable values
    * **default: true**
    */
   listenStorageChanges?: boolean;
+  /** make all atom values of this storage unchangable from outside: atoms restore their current value on external changes instead of applying them, and their keys are protected from external modifications
+   * **default: false**
+   */
+  unchangable?: boolean;
+};
+
+/** default AtomaricStorage implementation on top of window.localStorage */
+export declare class AtomaricLocalStorage implements AtomaricStorage {
+  constructor(options?: AtomaricLocalStorageOptions);
+  readonly unchangable: boolean;
+  set(key: string, value: string): void;
+  get(key: string): string | undefined;
+  rem(key: string): void;
+  has(key: string): boolean;
+  keys(): string[];
+  listen(key: string, listener: (event: AtomaricStorageEvent) => void): () => void;
+  protect(key: string): void;
+}
+
+export type AtomOptions<Value, Actions extends Record<string, AnyFunc> = Record<string, AnyFunc>> = {
+  /** **default: true** */
+  warnOnDuplicateStorageKey?: boolean;
 
   /** zip Value to stringifiable value */
   zipValue?: (value: Value) => any;
   /** unzip stringifiable value to Value */
   unzipValue?: (packedValue: any) => Value;
 
-  /** make your localStorage value unchangable */
-  unchangable?: true;
   /** return value expire Date */
   exp?: (self: Atom<Value>, isValueWasStoraged: boolean) => Date;
 
@@ -150,4 +207,6 @@ export function configureAtomaric(options: {
   keyPathSeparator: ObjectActionsSetDeepPartialSeparator;
   securifyKeyLevel?: AtomSecureLevel;
   securifyValueLevel?: AtomSecureLevel;
+  /** storage to keep atom values in, pass `new AtomaricLocalStorage()` or your own AtomaricStorage implementation */
+  storage: AtomaricStorage;
 }): void;

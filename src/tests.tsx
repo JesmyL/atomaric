@@ -1,10 +1,12 @@
 import React, { useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { atom, configureAtomaric } from './lib';
+import { AtomaricLocalStorage } from './storage';
 
 configureAtomaric({
   useSyncExternalStore,
   keyPathSeparator: '.',
+  storage: new AtomaricLocalStorage(),
 });
 
 createRoot(document.getElementById('root')!).render(

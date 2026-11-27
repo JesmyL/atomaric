@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from 'react';
 import { atom, configureAtomaric } from '../lib';
+import { AtomaricLocalStorage } from '../storage';
 import { makeFullKey, wait } from '../utils';
 
 configureAtomaric({
   useSyncExternalStore,
   keyPathSeparator: '.',
+  storage: new AtomaricLocalStorage(),
 });
 
 describe('Map', () => {

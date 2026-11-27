@@ -9,7 +9,7 @@ import {
   useAtom as useAtomType,
   useAtomValue as useAtomValueType,
 } from '../types';
-import { Atom } from './class';
+import { Atom, initExpWatcher } from './class';
 
 let useSyncExtStore = (() => {
   throw 'call configureAtomaric() before all!';
@@ -22,6 +22,8 @@ export const configureAtomaric: typeof configureAtomaricType = options => {
   configuredOptions.keyPathSeparator = options.keyPathSeparator;
   configuredOptions.securifyKeyLevel = options.securifyKeyLevel;
   configuredOptions.securifyValueLevel = options.securifyValueLevel;
+  configuredOptions.storage = options.storage;
+  initExpWatcher(options.storage);
 };
 
 export const useAtomValue: typeof useAtomValueType = atom => {

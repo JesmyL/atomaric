@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {
   AtomOptions,
+  AtomaricStorage,
   AtomSecureLevel,
   AtomSetDeferredMethod,
   AtomSetMethod,
@@ -169,8 +170,6 @@ export class Atom<Value, Actions extends Record<string, AnyFunc> = Record<string
     let storageKey: AtomStorageKey | null = null;
     let exp = null;
     let warnOnDuplicateStorageKey = true;
-    let listenStorageChanges = true;
-    let isUnchangable = false;
     let securifyKeyLevel: AtomSecureLevel = 0;
     let securifyValueLevel: AtomSecureLevel = 0;
     let expTimeout = -1 as never as ReturnType<typeof setTimeout>;
@@ -213,40 +212,41 @@ export class Atom<Value, Actions extends Record<string, AnyFunc> = Record<string
       if (!('storageKey' in rawOptions)) return;
 
       warnOnDuplicateStorageKey = rawOptions.warnOnDuplicateStorageKey ?? warnOnDuplicateStorageKey;
-      listenStorageChanges = rawOptions.listenStorageChanges ?? listenStorageChanges;
       storageKey = rawOptions.storageKey;
 
       unzipValue = rawOptions.unzipValue ?? unzipValue;
       zipValue = rawOptions.zipValue ?? zipValue;
-      isUnchangable = rawOptions.unchangable ?? isUnchangable;
       securifyKeyLevel = rawOptions.securifyKeyLevel ?? configuredOptions.securifyKeyLevel ?? securifyKeyLevel;
       securifyValueLevel = rawOptions.securifyValueLevel ?? configuredOptions.securifyValueLevel ?? securifyValueLevel;
       exp = rawOptions.exp ?? exp;
     }
+
+    const storage = configuredOptions.storage;
+    if (!storage) throw 'call configureAtomaric({storage: new AtomaricLocalStorage()}) before all!';
 
     const keyPostfix = securifyKeyLevel ? stringifySecure(storageKey, securifyKeyLevel) : storageKey;
     key = `${securifyValueLevel ? sequrePrefix : prefix}${keyPostfix}`;
 
     if (securifyKeyLevel) {
       const unsequreKey = `${prefix}${storageKey}`;
-      if (unsequreKey in localStorage_) {
-        localStorage_[key] = localStorage_[unsequreKey];
-        delete localStorage_[unsequreKey];
+      if (storage.has(unsequreKey)) {
+        storage.set(key, storage.get(unsequreKey)!);
+        storage.rem(unsequreKey);
       }
     } else {
       const sequreKey = `${prefix}${stringifySecure(storageKey, securifyKeyLevel)}`;
-      if (sequreKey in localStorage_) {
-        localStorage_[key] = localStorage_[sequreKey];
-        delete localStorage_[sequreKey];
+      if (storage.has(sequreKey)) {
+        storage.set(key, storage.get(sequreKey)!);
+        storage.rem(sequreKey);
       }
     }
 
     const stringifyValue =
-      exp === null || !(exp(this, key in localStorage_) instanceof Date)
+      exp === null || !(exp(this, storage.has(key)) instanceof Date)
         ? (value: Value) => stringifySecure([zipValue!(value)], 0)
         : (value: Value) => {
             tools ??= {};
-            tools.exp = exp(this, key in localStorage_).getTime();
+            tools.exp = exp(this, storage.has(key)).getTime();
 
             if (tools.exp - Date.now() < 24 * 60 * 60 * 1000) {
               clearTimeout(expTimeout);
@@ -268,17 +268,17 @@ export class Atom<Value, Actions extends Record<string, AnyFunc> = Record<string
         try {
           return stringifySecure([zip(value)], securifyValueLevel);
         } catch (_e) {
-          delete localStorage_[key];
+          storage.rem(key);
           return '';
         }
       };
 
-      if (unsecureKey in localStorage_) {
+      if (storage.has(unsecureKey)) {
         const secureKey = `${prefix}${stringifySecure(storageKey, securifyKeyLevel)}`;
 
         try {
-          localStorage_[secureKey] = stringifyValue(unzipValue(parseSecure(localStorage_[unsecureKey], 0)[0]));
-          delete localStorage_[unsecureKey];
+          storage.set(secureKey, stringifyValue(unzipValue(parseSecure(storage.get(unsecureKey)!, 0)[0])));
+          storage.rem(unsecureKey);
         } catch (_e) {
           //
         }
@@ -288,11 +288,11 @@ export class Atom<Value, Actions extends Record<string, AnyFunc> = Record<string
         try {
           return unzip(parseSecure(value, securifyValueLevel)[0]);
         } catch (_e) {
-          delete localStorage_[key];
+          storage.rem(key);
           return '' as Value;
         }
       };
-    } else delete localStorage_[`${sequrePrefix}${keyPostfix}`];
+    } else storage.rem(`${sequrePrefix}${keyPostfix}`);
 
     const parseValue = (value: string): Value => {
       const val = parseSecure(value, 0);
@@ -304,9 +304,10 @@ export class Atom<Value, Actions extends Record<string, AnyFunc> = Record<string
     let isInactualValue = true;
     registeredAtoms[key] = this;
 
-    if (localStorage_[`atom/${storageKey}`]) {
-      localStorage_[key] ||= `[${localStorage_[`atom/${storageKey}`]}]`;
-      delete localStorage_[`atom/${storageKey}`];
+    const legacyValue = storage.get(`atom/${storageKey}`);
+    if (legacyValue !== undefined) {
+      if (!storage.get(key)) storage.set(key, `[${legacyValue}]`);
+      storage.rem(`atom/${storageKey}`);
     }
 
     get = () => {
@@ -315,9 +316,11 @@ export class Atom<Value, Actions extends Record<string, AnyFunc> = Record<string
       if (isInactualValue) {
         isInactualValue = false;
         try {
-          updateCurrentValue(key in localStorage_ ? parseValue(localStorage_[key]) : initialValue);
+          const storedValue = storage.get(key);
+
+          updateCurrentValue(storedValue !== undefined ? parseValue(storedValue) : initialValue);
         } catch (_e) {
-          console.warn('Invalid json value', localStorage_[key]);
+          console.warn('Invalid json value', storage.get(key));
         }
       }
 
@@ -329,45 +332,48 @@ export class Atom<Value, Actions extends Record<string, AnyFunc> = Record<string
         this.reset();
         return;
       }
-      localStorage_[key] = stringifyValue(value);
+      storage.set(key, stringifyValue(value));
     };
 
     resetFn = () => {
-      delete localStorage_[key];
+      storage.rem(key);
       set(initialValue, true);
     };
 
-    if (warnOnDuplicateStorageKey && update[key] !== undefined) console.warn('Duplicate Atom key', storageKey);
+    if (warnOnDuplicateStorageKey && listenedKeys.has(key)) console.warn('Duplicate Atom key', storageKey);
+    listenedKeys.add(key);
 
-    if (listenStorageChanges) {
-      if (isUnchangable) {
-        let isCantChange = false;
-        let timeout: ReturnType<typeof setTimeout>;
+    const isUnchangable = storage.unchangable ?? false;
 
-        unchangableAtoms[key] = this as never;
-        update[key] = () => {
-          clearTimeout(timeout);
-          timeout = setTimeout(() => (isCantChange = false), 10);
+    if (isUnchangable) {
+      storage.protect?.(key);
 
-          if (isCantChange) return;
-          isCantChange = true;
+      let isCantChange = false;
+      let timeout: ReturnType<typeof setTimeout>;
 
-          localStorage_[key] = stringifyValue(getCurrentValue());
-        };
-      } else
-        update[key] = event => {
-          if (event.newValue === null) {
-            this.reset();
-            return;
-          }
+      unchangableAtoms[key] = this as never;
+      storage.listen(key, () => {
+        clearTimeout(timeout);
+        timeout = setTimeout(() => (isCantChange = false), 10);
 
-          try {
-            set(parseValue(event.newValue));
-          } catch (_e) {
-            console.warn('Invalid json value', event.newValue);
-          }
-        };
-    }
+        if (isCantChange) return;
+        isCantChange = true;
+
+        storage.set(key, stringifyValue(getCurrentValue()));
+      });
+    } else
+      storage.listen(key, event => {
+        if (event.newValue === null) {
+          this.reset();
+          return;
+        }
+
+        try {
+          set(parseValue(event.newValue));
+        } catch (_e) {
+          console.warn('Invalid json value', event.newValue);
+        }
+      });
   }
 }
 
@@ -381,26 +387,8 @@ try {
   //
 }
 
-const localStorage_ = localStorage;
-const update: Partial<Record<string, (event: StorageEvent) => void>> = {};
+const listenedKeys = new Set<string>();
 const unchangableAtoms: Partial<Record<string, Atom<unknown>>> = {};
-
-window.addEventListener('storage', event => {
-  if (event.key === null || event.newValue === event.oldValue) return;
-  update[event.key]?.(event);
-});
-
-const setItem = localStorage_.setItem.bind(localStorage_);
-const removeItem = localStorage_.removeItem.bind(localStorage_);
-
-localStorage_.setItem = (key, value) => {
-  if (unchangableAtoms[key] !== undefined) return;
-  setItem.call(localStorage_, key, value);
-};
-localStorage_.removeItem = key => {
-  if (unchangableAtoms[key] !== undefined) return;
-  removeItem.call(localStorage_, key);
-};
 const expMatcherReg = /"exp":\s*(\d+)/;
 const prefix = `atom\\`;
 const sequrePrefix = 'atom`s\\';
@@ -467,24 +455,32 @@ const parseSecure = (() => {
   };
 })();
 
-setTimeout(() => {
-  Object.keys(localStorage_).forEach(key => {
-    if (typeof localStorage_[key] !== 'string' || (!key.startsWith(prefix) && !key.startsWith(sequrePrefix))) return;
-    const secTsStr = localStorage_[key].match(expMatcherReg)?.[1];
+let isExpWatcherInited = false;
 
-    if (!secTsStr || +secTsStr * 1000 - Date.now() > 24 * 60 * 60 * 1000) return;
+export const initExpWatcher = (storage: AtomaricStorage) => {
+  if (isExpWatcherInited) return;
+  isExpWatcherInited = true;
 
-    const jsonValue = parseSecure(localStorage_[key], 0);
+  setTimeout(() => {
+    storage.keys().forEach(key => {
+      if (!key.startsWith(prefix) && !key.startsWith(sequrePrefix)) return;
 
-    if (!Array.isArray(jsonValue) || jsonValue[1] == null || !('exp' in jsonValue[1]) || jsonValue[1].exp !== secTsStr)
-      return;
+      const secTsStr = storage.get(key)?.match(expMatcherReg)?.[1];
 
-    initResetTimeouts[key] = setTimeout(
-      () => {
-        if (registeredAtoms[key]) registeredAtoms[key].reset();
-        else delete localStorage_[key];
-      },
-      +secTsStr * 1000 - Date.now(),
-    );
-  });
-}, 1000);
+      if (!secTsStr || +secTsStr * 1000 - Date.now() > 24 * 60 * 60 * 1000) return;
+
+      const jsonValue = parseSecure(storage.get(key)!, 0);
+
+      if (!Array.isArray(jsonValue) || jsonValue[1] == null || !('exp' in jsonValue[1]) || jsonValue[1].exp !== secTsStr)
+        return;
+
+      initResetTimeouts[key] = setTimeout(
+        () => {
+          if (registeredAtoms[key]) registeredAtoms[key].reset();
+          else storage.rem(key);
+        },
+        +secTsStr * 1000 - Date.now(),
+      );
+    });
+  }, 1000);
+};

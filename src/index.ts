@@ -1,5 +1,6 @@
 export * from './class';
 export * from './lib';
+export * from './storage';
 
 export * from './do.classes/Array';
 export * from './do.classes/Boolean';
