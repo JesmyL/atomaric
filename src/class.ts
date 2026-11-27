@@ -20,20 +20,66 @@ export class Atom<Value, Actions extends Record<string, AnyFunc> = Record<string
   Value,
   Actions
 > {
-  get;
-  set: AtomSetMethod<Value>;
-  setDeferred: AtomSetDeferredMethod<Value>;
-  reset: () => void;
-  subscribe: AtomSubscribeMethod<Value>;
-  initialValue;
-  isInitialValue;
-  do!: Actions & DefaultActions<Value>;
+  private rawInitialValue: Value | (() => Value);
+  private rawOptions: AtomStorageKey | AtomOptions<Value, Actions> | undefined;
+  private isInited = false;
+  private doActions?: Actions & DefaultActions<Value>;
 
   constructor(
     initialValue: Value | (() => Value),
     storageKeyOrOptions: AtomStorageKey | AtomOptions<Value, Actions> | undefined,
   ) {
-    initialValue = typeof initialValue === 'function' ? (initialValue as () => Value)() : initialValue;
+    this.rawInitialValue = initialValue;
+    this.rawOptions = storageKeyOrOptions;
+  }
+
+  get initialValue(): Value {
+    this.init();
+    return this.initialValue;
+  }
+
+  get get(): () => Value {
+    this.init();
+    return this.get;
+  }
+
+  get set(): AtomSetMethod<Value> {
+    this.init();
+    return this.set;
+  }
+
+  get setDeferred(): AtomSetDeferredMethod<Value> {
+    this.init();
+    return this.setDeferred;
+  }
+
+  get reset(): () => void {
+    this.init();
+    return this.reset;
+  }
+
+  get subscribe(): AtomSubscribeMethod<Value> {
+    this.init();
+    return this.subscribe;
+  }
+
+  get isInitialValue(): () => boolean {
+    this.init();
+    return this.isInitialValue;
+  }
+
+  get do(): Actions & DefaultActions<Value> {
+    this.init();
+    return (this.doActions ??= makeDoFillerActions(this.initialValue, this, this.rawOptions) as Actions &
+      DefaultActions<Value>);
+  }
+
+  private init() {
+    if (this.isInited) return;
+    this.isInited = true;
+
+    const initialValue =
+      typeof this.rawInitialValue === 'function' ? (this.rawInitialValue as () => Value)() : this.rawInitialValue;
 
     const updateCurrentValue = (value: Value) => (______current_value_____ = value);
     const getCurrentValue = () => ______current_value_____;
@@ -49,22 +95,17 @@ export class Atom<Value, Actions extends Record<string, AnyFunc> = Record<string
     let save: (val: Value) => void = () => {};
     let get = () => getCurrentValue();
     let tools: Tools | null | undefined = null;
-
-    let doFiller = () => {
-      const doActions = makeDoFillerActions<Value, Actions>(initialValue, proxiedSelf, storageKeyOrOptions);
-      doFiller = () => doActions;
-      return doActions;
+    let resetFn: () => void = () => {
+      set(initialValue, true);
     };
-
-    const proxiedSelf = new Proxy(this, {
-      get: (self, prop) => (prop === 'do' ? doFiller() : self[prop as 'do']),
-      set: retFalse,
-    });
+    let key = '';
 
     const promiseResolver = () => {
       isQueueWait = true;
       if (lastIsPreventSave !== true) save(get());
       lastIsPreventSave = false;
+
+      if (!key) return;
 
       try {
         updateHere.postMessage({ key, value: getCurrentValue() });
@@ -90,40 +131,42 @@ export class Atom<Value, Actions extends Record<string, AnyFunc> = Record<string
       }
     };
 
-    this.set = (value, isPreventSave) => set(value, isPreventSave);
-    this.get = () => get();
-    this.initialValue = initialValue;
-    this.isInitialValue = () => initialValue === getCurrentValue();
+    const defineMember = (name: string, value: unknown) =>
+      Object.defineProperty(this, name, { value, writable: false, configurable: true, enumerable: true });
 
-    this.subscribe = sub => {
+    defineMember('initialValue', initialValue);
+    defineMember('get', () => get());
+    defineMember('set', (value: Value | ((prev: Value) => Value), isPreventSave?: boolean) =>
+      set(value, isPreventSave),
+    );
+    defineMember('isInitialValue', () => initialValue === getCurrentValue());
+    defineMember('subscribe', (sub: Subscriber<Value>) => {
       subscribers.add(sub);
       return () => {
         subscribers.delete(sub);
       };
-    };
-
-    this.reset = () => {
-      set(initialValue, true);
-    };
+    });
+    defineMember('reset', () => resetFn());
 
     const deferredTimeOut = (value: Value, isPreventSave: boolean) => {
       set(value, isPreventSave);
       debounceTimeout = undefined;
     };
 
-    this.setDeferred = (value, debounceMs = 500, isPreventSave, isInitInvoke = true) => {
-      if (isInitInvoke && debounceTimeout === undefined) set(value, isPreventSave);
-      clearTimeout(debounceTimeout);
-      debounceTimeout = setTimeout(deferredTimeOut, debounceMs, value, isPreventSave);
-    };
+    defineMember(
+      'setDeferred',
+      (value: Value | ((prev: Value) => Value), debounceMs = 500, isPreventSave?: boolean, isInitInvoke = true) => {
+        if (isInitInvoke && debounceTimeout === undefined) set(value, isPreventSave);
+        clearTimeout(debounceTimeout);
+        debounceTimeout = setTimeout(deferredTimeOut, debounceMs, value, isPreventSave);
+      },
+    );
 
-    if (storageKeyOrOptions == null) return proxiedSelf;
+    const rawOptions = this.rawOptions;
 
-    ////////////////////////
-    //////////////////////// storaged value
-    ////////////////////////
+    if (rawOptions == null) return;
 
-    let storageKey = null;
+    let storageKey: AtomStorageKey | null = null;
     let exp = null;
     let warnOnDuplicateStorageKey = true;
     let listenStorageChanges = true;
@@ -162,29 +205,27 @@ export class Atom<Value, Actions extends Record<string, AnyFunc> = Record<string
             }
           : val => val;
 
-    if (typeof storageKeyOrOptions === 'string') {
-      storageKey = storageKeyOrOptions;
+    if (typeof rawOptions === 'string') {
+      storageKey = rawOptions;
     } else {
-      mapValue = storageKeyOrOptions.map ?? mapValue;
+      mapValue = rawOptions.map ?? mapValue;
 
-      if ('storageKey' in storageKeyOrOptions) {
-        warnOnDuplicateStorageKey = storageKeyOrOptions.warnOnDuplicateStorageKey ?? warnOnDuplicateStorageKey;
-        listenStorageChanges = storageKeyOrOptions.listenStorageChanges ?? listenStorageChanges;
-        storageKey = storageKeyOrOptions.storageKey;
+      if (!('storageKey' in rawOptions)) return;
 
-        unzipValue = storageKeyOrOptions.unzipValue ?? unzipValue;
-        zipValue = storageKeyOrOptions.zipValue ?? zipValue;
-        isUnchangable = storageKeyOrOptions.unchangable ?? isUnchangable;
-        securifyKeyLevel =
-          storageKeyOrOptions.securifyKeyLevel ?? configuredOptions.securifyKeyLevel ?? securifyKeyLevel;
-        securifyValueLevel =
-          storageKeyOrOptions.securifyValueLevel ?? configuredOptions.securifyValueLevel ?? securifyValueLevel;
-        exp = storageKeyOrOptions.exp ?? exp;
-      } else return proxiedSelf;
+      warnOnDuplicateStorageKey = rawOptions.warnOnDuplicateStorageKey ?? warnOnDuplicateStorageKey;
+      listenStorageChanges = rawOptions.listenStorageChanges ?? listenStorageChanges;
+      storageKey = rawOptions.storageKey;
+
+      unzipValue = rawOptions.unzipValue ?? unzipValue;
+      zipValue = rawOptions.zipValue ?? zipValue;
+      isUnchangable = rawOptions.unchangable ?? isUnchangable;
+      securifyKeyLevel = rawOptions.securifyKeyLevel ?? configuredOptions.securifyKeyLevel ?? securifyKeyLevel;
+      securifyValueLevel = rawOptions.securifyValueLevel ?? configuredOptions.securifyValueLevel ?? securifyValueLevel;
+      exp = rawOptions.exp ?? exp;
     }
 
     const keyPostfix = securifyKeyLevel ? stringifySecure(storageKey, securifyKeyLevel) : storageKey;
-    const key = `${securifyValueLevel ? sequrePrefix : prefix}${keyPostfix}`;
+    key = `${securifyValueLevel ? sequrePrefix : prefix}${keyPostfix}`;
 
     if (securifyKeyLevel) {
       const unsequreKey = `${prefix}${storageKey}`;
@@ -201,11 +242,11 @@ export class Atom<Value, Actions extends Record<string, AnyFunc> = Record<string
     }
 
     const stringifyValue =
-      exp === null || !(exp(proxiedSelf, key in localStorage_) instanceof Date)
+      exp === null || !(exp(this, key in localStorage_) instanceof Date)
         ? (value: Value) => stringifySecure([zipValue!(value)], 0)
         : (value: Value) => {
             tools ??= {};
-            tools.exp = exp(proxiedSelf, key in localStorage_).getTime();
+            tools.exp = exp(this, key in localStorage_).getTime();
 
             if (tools.exp - Date.now() < 24 * 60 * 60 * 1000) {
               clearTimeout(expTimeout);
@@ -261,7 +302,7 @@ export class Atom<Value, Actions extends Record<string, AnyFunc> = Record<string
     };
 
     let isInactualValue = true;
-    registeredAtoms[key] = proxiedSelf;
+    registeredAtoms[key] = this;
 
     if (localStorage_[`atom/${storageKey}`]) {
       localStorage_[key] ||= `[${localStorage_[`atom/${storageKey}`]}]`;
@@ -291,7 +332,7 @@ export class Atom<Value, Actions extends Record<string, AnyFunc> = Record<string
       localStorage_[key] = stringifyValue(value);
     };
 
-    this.reset = () => {
+    resetFn = () => {
       delete localStorage_[key];
       set(initialValue, true);
     };
@@ -327,8 +368,6 @@ export class Atom<Value, Actions extends Record<string, AnyFunc> = Record<string
           }
         };
     }
-
-    return proxiedSelf;
   }
 }
 
@@ -345,9 +384,6 @@ try {
 const localStorage_ = localStorage;
 const update: Partial<Record<string, (event: StorageEvent) => void>> = {};
 const unchangableAtoms: Partial<Record<string, Atom<unknown>>> = {};
-const retFalse = (_self: any, prop: string) => {
-  throw `${prop} is readonly property`;
-};
 
 window.addEventListener('storage', event => {
   if (event.key === null || event.newValue === event.oldValue) return;
