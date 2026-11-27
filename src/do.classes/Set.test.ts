@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from 'react';
+import { produce } from 'immer';
 import { atom, configureAtomaric } from '../lib';
 import { AtomaricLocalStorage } from '../storage';
 import { makeFullKey, wait } from '../utils';
 
 configureAtomaric({
   useSyncExternalStore,
+  produce,
   keyPathSeparator: '.',
   storage: new AtomaricLocalStorage(),
 });

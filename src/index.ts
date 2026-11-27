@@ -1,5 +1,15 @@
 export * from './class';
-export * from './lib';
+export {
+  atom,
+  configureAtomaric,
+  configuredOptions,
+  useAtom,
+  useAtomDo,
+  useAtomGet,
+  useAtomSet,
+  useAtomSetDeferred,
+  useAtomValue,
+} from './lib';
 export * from './storage';
 
 export * from './do.classes/Array';

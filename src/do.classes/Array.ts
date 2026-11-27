@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { produce } from 'immer';
 import { Atom } from '../../types';
 import { IAtomArrayDoActions } from '../../types/do.classes.model/IArray';
+import { immerProduce } from '../lib';
 import { AtomDoActionsBasic } from './_Basic';
 
 export class AtomArrayDoActions<Value> extends AtomDoActionsBasic implements IAtomArrayDoActions<Value> {
@@ -24,7 +24,7 @@ export class AtomArrayDoActions<Value> extends AtomDoActionsBasic implements IAt
 
   update = (updater: (value: Value[]) => void) => {
     const prev = this.a.get();
-    const newValue = produce(prev, val => void updater(val as never));
+    const newValue = immerProduce(prev, val => void updater(val as never));
     if (newValue === prev) return;
     this.a.set(newValue);
   };

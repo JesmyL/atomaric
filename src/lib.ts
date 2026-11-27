@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { produce } from 'immer';
 import {
   atom as atomType,
   configureAtomaric as configureAtomaricType,
@@ -15,10 +16,15 @@ let useSyncExtStore = (() => {
   throw 'call configureAtomaric() before all!';
 }) as typeof useSyncExternalStore;
 
+export let immerProduce = (() => {
+  throw 'call configureAtomaric() before all!';
+}) as typeof produce;
+
 export const configuredOptions: Partial<Parameters<typeof configureAtomaricType>[0]> = {};
 
 export const configureAtomaric: typeof configureAtomaricType = options => {
   configuredOptions.useSyncExternalStore = useSyncExtStore = options.useSyncExternalStore;
+  configuredOptions.produce = immerProduce = options.produce;
   configuredOptions.keyPathSeparator = options.keyPathSeparator;
   configuredOptions.securifyKeyLevel = options.securifyKeyLevel;
   configuredOptions.securifyValueLevel = options.securifyValueLevel;

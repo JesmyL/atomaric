@@ -1,10 +1,12 @@
 import React, { useSyncExternalStore } from 'react';
+import { produce } from 'immer';
 import { createRoot } from 'react-dom/client';
 import { atom, configureAtomaric } from './lib';
 import { AtomaricLocalStorage } from './storage';
 
 configureAtomaric({
   useSyncExternalStore,
+  produce,
   keyPathSeparator: '.',
   storage: new AtomaricLocalStorage(),
 });

@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useSyncExternalStore } from 'react';
+import { produce } from 'immer';
 import { IAtomArrayDoActions } from './do.classes.model/IArray';
 import { IAtomBooleanDoActions } from './do.classes.model/IBoolean';
 import { IAtomMapDoActions } from './do.classes.model/IMap';
@@ -206,6 +207,7 @@ export function atom<Value, Actions extends Record<string, AnyFunc> = Record<str
 /** invoke this function before all atom usages */
 export function configureAtomaric(options: {
   useSyncExternalStore: typeof useSyncExternalStore;
+  produce: typeof produce;
   keyPathSeparator: ObjectActionsSetDeepPartialSeparator;
   securifyKeyLevel?: AtomSecureLevel;
   securifyValueLevel?: AtomSecureLevel;

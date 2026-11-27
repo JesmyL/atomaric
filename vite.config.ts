@@ -12,7 +12,7 @@ export default defineConfig(() => {
         fileName: 'atomaric',
       },
       rollupOptions: {
-        external: ['react'],
+        external: ['react', 'immer'],
       },
     },
     plugins: [react()],

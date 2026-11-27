@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { produce } from 'immer';
 import { AtomaricStorageEvent } from '../types';
 import { configureAtomaric } from './lib';
 import { AtomaricLocalStorage } from './storage';
@@ -7,6 +8,7 @@ const storage = new AtomaricLocalStorage();
 
 configureAtomaric({
   useSyncExternalStore,
+  produce,
   keyPathSeparator: '.',
   storage,
 });

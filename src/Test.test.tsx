@@ -1,11 +1,13 @@
 import { render, screen } from '@testing-library/react';
 import { useSyncExternalStore } from 'react';
+import { produce } from 'immer';
 import { atom, configureAtomaric, useAtomValue } from './lib';
 import { AtomaricLocalStorage } from './storage';
 import { makeFullKey, makeFullSecureKey, wait } from './utils';
 
 configureAtomaric({
   useSyncExternalStore,
+  produce,
   keyPathSeparator: '.',
   storage: new AtomaricLocalStorage(),
 });

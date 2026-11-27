@@ -1,7 +1,6 @@
-import { produce } from 'immer';
 import { Atom, ObjectActionsSetDeepPartialDoAction } from '../../types';
 import { IAtomObjectDoActions } from '../../types/do.classes.model/IObject';
-import { configuredOptions } from '../lib';
+import { configuredOptions, immerProduce } from '../lib';
 import { AtomDoActionsBasic } from './_Basic';
 
 export class AtomObjectDoActions<Value extends object>
@@ -23,7 +22,7 @@ export class AtomObjectDoActions<Value extends object>
 
   update = (updater: (value: Value) => void) => {
     const prev = this.a.get();
-    const newValue = produce(prev, val => void updater(val as never));
+    const newValue = immerProduce(prev, val => void updater(val as never));
     if (newValue === prev) return;
     this.a.set(newValue);
   };
