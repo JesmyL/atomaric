@@ -128,6 +128,8 @@ export type AtomSetDeferredMethod<Value> = (
 
 export type AtomSubscribeMethod<Value> = (subscriber: Sunscriber<Value>) => () => void;
 
+/** typed action setting a deep value by flat path
+ * @deprecated use `update` (immer) or `setPartial` instead */
 export type ObjectActionsSetDeepPartialDoAction<Value> = <
   ValuePath extends Path<Value, Sep>,
   Val extends PathValue<Value, Sep, ValuePath>,

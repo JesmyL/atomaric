@@ -28,6 +28,7 @@ export class AtomObjectDoActions<Value extends object>
     this.a.set(newValue);
   };
 
+  /** @deprecated use `update` (immer) or `setPartial` instead */
   setDeepPartial: ObjectActionsSetDeepPartialDoAction<Value> = (
     path,
     value,

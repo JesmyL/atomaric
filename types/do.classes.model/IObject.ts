@@ -7,6 +7,7 @@ export interface IAtomObjectDoActions<Value extends object> {
   /** transform current taken value */
   update: (updater: (value: Value) => void) => void;
 
-  /** pass partial value to update some deep values by flat path */
+  /** pass partial value to update some deep values by flat path
+   * @deprecated use `update` (immer) or `setPartial` instead */
   setDeepPartial: ObjectActionsSetDeepPartialDoAction<Value>;
 }
